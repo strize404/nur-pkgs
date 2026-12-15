@@ -5,7 +5,10 @@
   outputs = { self, nixpkgs }:
     let
       system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
+      pkgs = import nixpkgs {
+        inherit system;
+        config.allowUnfree = true;
+      };
       mine = import ./default.nix { inherit pkgs; };
     in {
       packages.${system} = mine // { default = mine.shutter-encoder; };
