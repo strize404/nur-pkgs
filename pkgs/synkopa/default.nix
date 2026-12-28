@@ -1,36 +1,41 @@
-{ lib
-, stdenv
-, fetchurl
-, dpkg
-, autoPatchelfHook
-, wrapGAppsHook3
-, webkitgtk_4_1
-, gtk3
-, glib-networking
-, alsa-lib
-, dbus
-, libjack2
-, lilv
+{ lib, stdenv, fetchurl, dpkg, autoPatchelfHook, wrapGAppsHook3
+, alsa-lib, webkitgtk_4_1, gtk3, cairo, gdk-pixbuf, libsoup_3, glib
+, glib-networking, dbus, libxkbcommon, wayland, libGL, vulkan-loader
+, pipewire, lilv
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation rec {
   pname = "synkopa";
   version = "0.9.69";
 
   src = fetchurl {
-    url = "https://github.com/miskibin/synkopa/releases/download/v${finalAttrs.version}/Synkopa_${finalAttrs.version}_amd64.deb";
-    hash = lib.fakeHash; # replace with the hash Nix reports
+    url = "https://github.com/miskibin/synkopa/releases/download/v${version}/Synkopa_${version}_amd64.deb";
+    hash =  "sha256-EcmSEpZoK+Soj4tu+3SK//paBOz0Pf77VJQ6wLlj7fg=";
   };
 
   nativeBuildInputs = [ dpkg autoPatchelfHook wrapGAppsHook3 ];
 
   buildInputs = [
+    stdenv.cc.cc.lib
+    alsa-lib
     webkitgtk_4_1
     gtk3
-    glib-networking
-    alsa-lib
+    cairo
+    gdk-pixbuf
+    libsoup_3
+    glib
+    glib-networking # TLS for in-app downloads
     dbus
-    stdenv.cc.cc.lib
+  ];
+
+  # Loaded with dlopen, so autoPatchelf can't detect them
+  runtimeDependencies = [
+    libxkbcommon
+    wayland
+    libGL
+    vulkan-loader
+    pipewire.jack # JACK
+    lilv          # LV2 plugins
   ];
 
   unpackPhase = ''
@@ -39,18 +44,19 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postUnpack
   '';
 
+  dontConfigure = true;
+  dontBuild = true;
+
+  # Keeps the usr/bin + usr/lib layout that Tauri uses to find its resources
   installPhase = ''
     runHook preInstall
     mkdir -p $out
     cp -r usr/. $out/
+    if [ ! -x $out/bin/wave-app ]; then
+      echo "Expected bin/wave-app, found:"; ls $out/bin
+      exit 1
+    fi
     runHook postInstall
-  '';
-
-  # JACK and lilv (LV2) are loaded at run time, so autoPatchelf can't see them
-  preFixup = ''
-    gappsWrapperArgs+=(
-      --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ libjack2 lilv ]}
-    )
   '';
 
   meta = {
@@ -59,6 +65,6 @@ stdenv.mkDerivation (finalAttrs: {
     license = lib.licenses.agpl3Only;
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
     platforms = [ "x86_64-linux" ];
-    mainProgram = "synkopa";
+    mainProgram = "wave-app";
   };
-})
+}
